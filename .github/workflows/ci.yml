@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-auth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - run: pip install -r services/auth/requirements.txt pytest httpx
+        working-directory: .
+      - run: pytest tests/ -v
+        working-directory: services/auth
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/apigateway
+
+  test-gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - run: pip install -r services/gateway/requirements.txt pytest httpx
+      - run: pytest tests/ -v
+        working-directory: services/gateway
+        env:
+          REDIS_URL: redis://localhost:6379
+          AUTH_SERVICE_URL: http://localhost:8001
+
+  test-analytics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - run: pip install -r services/analytics/requirements.txt pytest httpx
+      - run: pytest tests/ -v
+        working-directory: services/analytics
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/apigateway
+
+  docker:
+    needs: [test-auth, test-gateway, test-analytics]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build all images
+        run: |
+          docker build -t api-gateway-auth ./services/auth
+          docker build -t api-gateway-gateway ./services/gateway
+          docker build -t api-gateway-analytics ./services/analytics
