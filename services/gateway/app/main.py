@@ -1,5 +1,6 @@
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from app.limiter import is_rate_limited
 from app.config import settings
 
@@ -17,7 +18,7 @@ async def rate_limit_middleware(request: Request, call_next):
 
     api_key = request.headers.get("x-api-key")
     if not api_key:
-        raise HTTPException(status_code=401, detail="Missing API key")
+        raise JSONResponse(status_code=401, detail="Missing API key")
 
     # Validate key with auth service
     async with httpx.AsyncClient() as client:
@@ -28,16 +29,16 @@ async def rate_limit_middleware(request: Request, call_next):
             )
             data = resp.json()
         except Exception:
-            raise HTTPException(status_code=503, detail="Auth service unavailable")
+            raise JSONResponse(status_code=503, detail="Auth service unavailable")
 
     if not data.get("valid"):
-        raise HTTPException(status_code=401, detail="Invalid API key")
+        raise JSONResponse(status_code=401, detail="Invalid API key")
 
     # Check rate limit
     limit_data = await is_rate_limited(api_key, data["requests_per_minute"])
 
     if not limit_data["allowed"]:
-        raise HTTPException(
+        raise JSONResponse(
             status_code=429,
             detail=f"Rate limit exceeded. Try again in 60 seconds.",
             headers={"X-RateLimit-Remaining": "0"}
