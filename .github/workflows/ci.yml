@@ -1,17 +1,17 @@
-name: CI
+name: CI               #name of the workflow
 
-on:
+on:                    #trigger workflow on push or pull request events but only for the main branch
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
-jobs:
-  test-auth:
+jobs:                   #jobs to run as part of the workflow
+  test-auth:            #define a job called test-auth
     runs-on: ubuntu-latest
-    services:
+    services:            #use services to run a PostgreSQL database for testing
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine    
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: password
