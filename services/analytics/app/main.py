@@ -15,6 +15,7 @@ def health():
 @app.post("/log", response_model=schemas.LogResponse)
 def log_request(req: schemas.LogRequest, db: Session = Depends(get_db)):
     entry = models.RequestLog(
+        user_id=req.user_id,
         api_key=req.api_key,
         endpoint=req.endpoint,
         status_code=req.status_code
@@ -37,23 +38,25 @@ def top_users(limit: int = 5, db: Session = Depends(get_db)):
             for r in results]
 
 @app.get("/endpoint-stats", response_model=list[schemas.EndpointStat])
-def endpoint_stats(db: Session = Depends(get_db)):
+def endpoint_stats(user_id:int, db: Session = Depends(get_db)):
     results = db.query(
         models.RequestLog.endpoint,
         func.count(models.RequestLog.id).label("total_requests")
-    ).group_by(models.RequestLog.endpoint)\
+    ).filter(models.RequestLog.user_id == user_id)\
+    .group_by(models.RequestLog.endpoint)\
      .order_by(func.count(models.RequestLog.id).desc()).all()
 
     return [schemas.EndpointStat(endpoint=r.endpoint, total_requests=r.total_requests)
             for r in results]
 
 @app.get("/summary")
-def summary(db: Session = Depends(get_db)):
-    total = db.query(func.count(models.RequestLog.id)).scalar()
+def summary(user_id: int, db: Session = Depends(get_db)):
+    total = db.query(func.count(models.RequestLog.id))\
+               .filter(models.RequestLog.user_id == user_id).scalar()
     success = db.query(func.count(models.RequestLog.id))\
-                .filter(models.RequestLog.status_code == 200).scalar()
+                .filter(models.RequestLog.user_id == user_id, models.RequestLog.status_code == 200).scalar()
     blocked = db.query(func.count(models.RequestLog.id))\
-                .filter(models.RequestLog.status_code == 429).scalar()
+                .filter(models.RequestLog.user_id == user_id, models.RequestLog.status_code == 429).scalar()
 
     return {
         "total_requests": total,

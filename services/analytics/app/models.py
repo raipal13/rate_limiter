@@ -6,6 +6,7 @@ class RequestLog(Base):
     __tablename__ = "request_logs"
 
     id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
     api_key = Column(String, nullable=False, index=True)
     endpoint = Column(String, nullable=False)
     status_code = Column(Integer, nullable=False)
