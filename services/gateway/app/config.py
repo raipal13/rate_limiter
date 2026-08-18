@@ -11,7 +11,10 @@ class Settings(BaseSettings):
     )
 
 settings = Settings()
-
+SERVICE_ROUTES = {                           #added service routes for gateway proxy
+    "analytics": "http://analytics:8002",
+    "auth": "http://auth:8001",
+}
 # from pydantic_settings import BaseSettings
 
 # class Settings(BaseSettings):
