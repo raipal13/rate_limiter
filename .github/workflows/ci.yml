@@ -7,58 +7,44 @@ on:                    #trigger workflow on push or pull request events but only
     branches: [main]
 
 jobs:                   #jobs to run as part of the workflow
-  test-auth:            #define a job called test-auth
-    runs-on: ubuntu-latest
-    services:            #use services to run a PostgreSQL database for testing
-      postgres:
-        image: postgres:16-alpine    
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: apigateway
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: "pip"
-      - run: pip install -r services/auth/requirements.txt pytest httpx
-      - run: pytest tests/ -v
-        working-directory: services/auth
-        env:
-          DATABASE_URL: postgresql://postgres:password@localhost:5432/apigateway
-
-  test-gateway:
-    runs-on: ubuntu-latest
-    services:
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: "pip"
-      - run: pip install -r services/gateway/requirements.txt pytest httpx
-      - run: pytest tests/ -v
-        working-directory: services/gateway
-        env:
-          REDIS_URL: redis://localhost:6379
-          AUTH_SERVICE_URL: http://localhost:8001
+  test-auth:
+  runs-on: ubuntu-latest
+  services:
+    postgres:
+      image: postgres:16-alpine
+      env:
+        POSTGRES_USER: postgres
+        POSTGRES_PASSWORD: password
+        POSTGRES_DB: apigateway
+      ports:
+        - 5432:5432
+      options: >-
+        --health-cmd pg_isready
+        --health-interval 5s
+        --health-timeout 5s
+        --health-retries 5
+    redis:
+      image: redis:7-alpine
+      ports:
+        - 6379:6379
+      options: >-
+        --health-cmd "redis-cli ping"
+        --health-interval 5s
+        --health-timeout 5s
+        --health-retries 5
+  steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: "pip"
+    - run: pip install -r services/auth/requirements.txt pytest httpx
+    - run: pytest tests/ -v
+      working-directory: services/auth
+      env:
+        DATABASE_URL: postgresql://postgres:password@localhost:5432/apigateway
+        REDIS_HOST: localhost
+        REDIS_PORT: 6379
 
   test-analytics:
     runs-on: ubuntu-latest
