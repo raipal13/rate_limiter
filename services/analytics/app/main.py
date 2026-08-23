@@ -3,10 +3,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.database import get_db, engine
 from app import models, schemas
+from contextlib import asynccontextmanager
 
-models.Base.metadata.create_all(bind=engine)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    models.Base.metadata.create_all(bind=engine)
+    yield
 
-app = FastAPI(title="Analytics Service", version="1.0.0")
+app = FastAPI(title="Analytics Service", version="1.0.0", lifespan=lifespan)
 
 @app.get("/health")
 def health():

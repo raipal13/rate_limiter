@@ -5,10 +5,15 @@ from app import models, schemas
 from app.utils import generate_api_key, PLAN_LIMITS
 from app.security import hash_password, verify_password
 from app.sessions import create_session, get_session, delete_session
+from contextlib import asynccontextmanager
 
-models.Base.metadata.create_all(bind=engine)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    models.Base.metadata.create_all(bind=engine)
+    yield
 
-app = FastAPI(title="Auth Service", version="1.0.0")
+
+app = FastAPI(title="Auth Service", version="1.0.0", lifespan=lifespan)
 
 @app.get("/health")
 def health():
@@ -80,7 +85,7 @@ def validate_session(authorization: str = Header(...)):
     return session
 
 
-# ---- register a new API key (now requires login) ----
+# ---- register a new API key ----
 
 @app.post("/register", response_model=schemas.RegisterResponse, status_code=201)
 def register(
@@ -114,7 +119,7 @@ def register(
     )
 
 
-# ---- validate (unchanged for now — API key check, not session check) ----
+# ---- validate  (API key check not session check) ----
 
 @app.get("/validate", response_model=schemas.ValidateResponse)
 def validate(x_api_key: str = Header(...), db: Session = Depends(get_db)):
@@ -134,7 +139,7 @@ def validate(x_api_key: str = Header(...), db: Session = Depends(get_db)):
     )
 
 
-# ---- revoke (unchanged) ----
+# ---- revoke ----
 
 @app.delete("/revoke", response_model=schemas.RevokeResponse)
 def revoke(x_api_key: str = Header(...), db: Session = Depends(get_db)):
