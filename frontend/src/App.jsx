@@ -5,41 +5,61 @@ import Dashboard from './Dashboard'
 const GATEWAY_URL = 'http://localhost:8000'
 
 function App() {
-  const [view, setView] = useState('register')
+  const [view, setView] = useState('signup') // 'signup' | 'login' | 'dashboard'
   const [formData, setFormData] = useState({
     company_name: '',
     email: '',
-    plan: 'free',
+    password: '',
   })
-  const [result, setResult] = useState(null)
+  const [sessionToken, setSessionToken] = useState(null)
+  const [user, setUser] = useState(null) // { email, company_name?, is_admin? }
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [copied, setCopied] = useState(false)
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value })
   }
 
-  const handleSubmit = async (e) => {
+  // shared helper — both signup's auto-login and the plain login tab hit this
+  const loginRequest = async (email, password) => {
+    const res = await fetch(`${GATEWAY_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      throw new Error(data.detail || 'Login failed')
+    }
+    return data.session_token
+  }
+
+  const handleSignup = async (e) => {
     e.preventDefault()
     setLoading(true)
     setError(null)
-    setResult(null)
 
     try {
-      const response = await fetch(`${GATEWAY_URL}/auth/register`, {
+      const signupRes = await fetch(`${GATEWAY_URL}/auth/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          email: formData.email,
+          password: formData.password,
+          company_name: formData.company_name,
+        }),
       })
 
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.detail || 'Registration failed')
+      const signupData = await signupRes.json()
+      if (!signupRes.ok) {
+        throw new Error(signupData.detail || 'Signup failed')
       }
 
-      setResult(data)
+      const token = await loginRequest(formData.email, formData.password)
+
+      setSessionToken(token)
+      setUser({ email: formData.email, company_name: formData.company_name })
+      setView('dashboard')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -47,10 +67,28 @@ function App() {
     }
   }
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(result.api_key)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+  const handleLogin = async (e) => {
+    e.preventDefault()
+    setLoading(true)
+    setError(null)
+
+    try {
+      const token = await loginRequest(formData.email, formData.password)
+      setSessionToken(token)
+      setUser({ email: formData.email }) // company_name/is_admin unknown until a /me endpoint exists
+      setView('dashboard')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleLogout = () => {
+    setSessionToken(null)
+    setUser(null)
+    setFormData({ company_name: '', email: '', password: '' })
+    setView('login')
   }
 
   return (
@@ -66,89 +104,128 @@ function App() {
         <path d="M2 10 Q10 2 18 10 T34 10 T50 10 T58 10" fill="none" stroke="#E3A72E" strokeWidth="2.5" strokeLinecap="round" />
       </svg>
 
-      <div className="tabs">
-        <button
-          className={view === 'register' ? 'tab active' : 'tab'}
-          onClick={() => setView('register')}
-        >
-          register
-        </button>
-        <button
-          className={view === 'dashboard' ? 'tab active' : 'tab'}
-          onClick={() => setView('dashboard')}
-        >
-          dashboard
-        </button>
-      </div>
-
-      {view === 'register' && (
-        <div className="card">
-          <div className="eyebrow">✎ api gateway</div>
-          <h1>Get your API key</h1>
-          <p className="subtitle">One key, three services, zero config.</p>
-
-          {!result && (
-            <form onSubmit={handleSubmit}>
-              <div className="field">
-                <label htmlFor="company_name">company name</label>
-                <input
-                  id="company_name"
-                  type="text"
-                  name="company_name"
-                  placeholder="Acme Inc."
-                  value={formData.company_name}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-
-              <div className="field">
-                <label htmlFor="email">email</label>
-                <input
-                  id="email"
-                  type="email"
-                  name="email"
-                  placeholder="you@acme.com"
-                  value={formData.email}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-
-              <div className="field">
-                <label htmlFor="plan">plan</label>
-                <select id="plan" name="plan" value={formData.plan} onChange={handleChange}>
-                  <option value="free">free — 10 req/min</option>
-                  <option value="premium">premium — 100 req/min</option>
-                </select>
-              </div>
-
-              <button type="submit" disabled={loading}>
-                {loading ? 'registering…' : 'register →'}
-              </button>
-
-              {error && <p className="error">✗ {error}</p>}
-            </form>
-          )}
-
-          {result && (
-            <div className="result">
-              <p className="stamp">✓ registered!</p>
-              <p className="line"><span className="key-label">company</span> {result.company_name}</p>
-              <p className="line"><span className="key-label">plan</span> {result.plan}</p>
-              <p className="line"><span className="key-label">rate limit</span> {result.requests_per_minute} req/min</p>
-
-              <div className="key-box" onClick={handleCopy}>
-                <code>{result.api_key}</code>
-                <span className="copy-hint">{copied ? 'copied!' : 'click to copy'}</span>
-              </div>
-              <p className="warn">⚠ this key won't be shown again — save it now.</p>
-            </div>
-          )}
+      {!sessionToken && (
+        <div className="tabs">
+          <button
+            className={view === 'signup' ? 'tab active' : 'tab'}
+            onClick={() => { setView('signup'); setError(null) }}
+          >
+            sign up
+          </button>
+          <button
+            className={view === 'login' ? 'tab active' : 'tab'}
+            onClick={() => { setView('login'); setError(null) }}
+          >
+            log in
+          </button>
         </div>
       )}
 
-      {view === 'dashboard' && <Dashboard gatewayUrl={GATEWAY_URL} />}
+      {view === 'signup' && !sessionToken && (
+        <div className="card">
+          <div className="eyebrow">✎ api gateway</div>
+          <h1>Create your account</h1>
+          <p className="subtitle">One account, three services, zero config.</p>
+
+          <form onSubmit={handleSignup}>
+            <div className="field">
+              <label htmlFor="company_name">company name</label>
+              <input
+                id="company_name"
+                type="text"
+                name="company_name"
+                placeholder="Acme Inc."
+                value={formData.company_name}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="email">email</label>
+              <input
+                id="email"
+                type="email"
+                name="email"
+                placeholder="you@acme.com"
+                value={formData.email}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="password">password</label>
+              <input
+                id="password"
+                type="password"
+                name="password"
+                placeholder="••••••••"
+                value={formData.password}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <button type="submit" disabled={loading}>
+              {loading ? 'creating account…' : 'sign up →'}
+            </button>
+
+            {error && <p className="error">✗ {error}</p>}
+          </form>
+        </div>
+      )}
+
+      {view === 'login' && !sessionToken && (
+        <div className="card">
+          <div className="eyebrow">✎ api gateway</div>
+          <h1>Welcome back</h1>
+          <p className="subtitle">Log in to manage your keys and usage.</p>
+
+          <form onSubmit={handleLogin}>
+            <div className="field">
+              <label htmlFor="login_email">email</label>
+              <input
+                id="login_email"
+                type="email"
+                name="email"
+                placeholder="you@acme.com"
+                value={formData.email}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="login_password">password</label>
+              <input
+                id="login_password"
+                type="password"
+                name="password"
+                placeholder="••••••••"
+                value={formData.password}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <button type="submit" disabled={loading}>
+              {loading ? 'logging in…' : 'log in →'}
+            </button>
+
+            {error && <p className="error">✗ {error}</p>}
+          </form>
+        </div>
+      )}
+
+      {view === 'dashboard' && sessionToken && (
+        <Dashboard
+          gatewayUrl={GATEWAY_URL}
+          sessionToken={sessionToken}
+          user={user}
+          onLogout={handleLogout}
+        />
+      )}
     </div>
   )
 }
