@@ -3,6 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     redis_url: str
     auth_service_url: str
+    internal_secret: str
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../../.env"),
