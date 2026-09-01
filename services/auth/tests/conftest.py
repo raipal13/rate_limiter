@@ -1,10 +1,12 @@
 import pytest
+import fakeredis
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
+from app import sessions
 from app.main import app
 
 SQLALCHEMY_TEST_DATABASE_URL = "sqlite:///:memory:"
@@ -28,8 +30,18 @@ def db_session():
         Base.metadata.drop_all(bind=engine)
 
 
+@pytest.fixture(scope="function", autouse=True)
+def fake_redis(monkeypatch):
+    # sessions.r is a module-level client created at import time, so it can't
+    # go through FastAPI's dependency_overrides like get_db does — patch the
+    # module attribute directly instead.
+    fake = fakeredis.FakeStrictRedis(decode_responses=True)
+    monkeypatch.setattr(sessions, "r", fake)
+    yield fake
+
+
 @pytest.fixture(scope="function")
-def client(db_session):
+def client(db_session, fake_redis):
     def override_get_db():
         yield db_session
 
